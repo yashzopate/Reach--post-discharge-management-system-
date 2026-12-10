@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { AlertCircle, ChevronRight, ClipboardList, Pill, Plus } from "lucide-react";
 import { apiClient } from "../../api/client";
 import type {
@@ -88,6 +88,30 @@ export function ReachAdhereSection({
       onQuickCreateHandled?.();
     }
   }, [quickCreatePatientId, onQuickCreateHandled]);
+
+  // Scroll the section into view (and move keyboard focus to it) ONLY when the
+  // user explicitly opens a create / edit-draft / new-version / review view.
+  // The previous-viewMode guard means dashboard polling, patient-list refreshes,
+  // and other unrelated state updates never trigger scrolling or focus jumps.
+  const sectionRef = useRef<HTMLElement | null>(null);
+  const previousViewModeRef = useRef<string>("list");
+
+  useEffect(() => {
+    const previousViewMode = previousViewModeRef.current;
+    previousViewModeRef.current = viewMode;
+
+    if (viewMode === previousViewMode || viewMode === "list") {
+      return;
+    }
+
+    const section = sectionRef.current;
+    if (!section) {
+      return;
+    }
+
+    section.scrollIntoView({ behavior: "smooth", block: "start" });
+    section.focus({ preventScroll: true });
+  }, [viewMode]);
 
   const filteredPlans = plans.filter((plan) => {
     const matchesPatient =
@@ -188,8 +212,11 @@ export function ReachAdhereSection({
 
   return (
     <section
+      id="reach-adhere-section"
+      ref={sectionRef}
+      tabIndex={-1}
       aria-label="REACH Adhere digital prescription management"
-      className="rounded-xl border border-teal-900/10 bg-white shadow-xs"
+      className="scroll-mt-4 rounded-xl border border-teal-900/10 bg-white shadow-xs"
     >
       {/* Header */}
       <div className="flex flex-col gap-4 border-b border-slate-200 p-4 sm:p-5 lg:flex-row lg:items-center lg:justify-between">

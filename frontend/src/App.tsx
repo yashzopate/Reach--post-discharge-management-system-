@@ -5,6 +5,7 @@ import {
   Globe,
   HeartHandshake,
   Pill,
+  Plus,
   RefreshCw,
   ShieldCheck,
   Stethoscope,
@@ -140,6 +141,10 @@ export default function App() {
     return () => window.removeEventListener("keydown", handleKeyDown);
   }, [selectedPatientId, loadPatientProfile]);
 
+  const handleQuickCreateHandled = useCallback(() => {
+    setQuickCreatePatientId(null);
+  }, []);
+
   const handleResetDemo = async () => {
     try {
       setResetting(true);
@@ -213,6 +218,21 @@ export default function App() {
                   ))}
                 </select>
               </div>
+
+              {activeRole === "Doctor" && selectedPatientId === null && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    const section = document.getElementById("reach-adhere-section");
+                    section?.scrollIntoView({ behavior: "smooth", block: "start" });
+                    section?.focus({ preventScroll: true });
+                  }}
+                  className="inline-flex items-center gap-2 rounded-lg bg-white px-3.5 py-2 text-xs font-semibold text-[#0D4F4C] hover:bg-teal-50"
+                >
+                  <Plus className="h-3.5 w-3.5" aria-hidden="true" />
+                  Create Prescription
+                </button>
+              )}
 
               <button
                 type="button"
@@ -361,6 +381,13 @@ export default function App() {
         ) : (
           <>
             <OverviewCards patients={patients} />
+            <ReachAdhereSection
+              patients={patients}
+              activeRole="Doctor"
+              quickCreatePatientId={quickCreatePatientId}
+              onQuickCreateHandled={handleQuickCreateHandled}
+              onSwitchToDoctor={() => setActiveRole("Doctor")}
+            />
             <PatientListSection
               patients={patients}
               searchQuery={searchQuery}
@@ -368,13 +395,6 @@ export default function App() {
               riskFilter={riskFilter}
               onRiskFilterChange={setRiskFilter}
               onSelectPatient={(patient) => setSelectedPatientId(patient.id)}
-            />
-            <ReachAdhereSection
-              patients={patients}
-              activeRole="Doctor"
-              quickCreatePatientId={quickCreatePatientId}
-              onQuickCreateHandled={() => setQuickCreatePatientId(null)}
-              onSwitchToDoctor={() => setActiveRole("Doctor")}
             />
           </>
         )}
