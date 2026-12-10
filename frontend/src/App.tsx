@@ -1,5 +1,16 @@
 import { useCallback, useEffect, useState } from "react";
-import { AlertCircle, Calendar, RefreshCw, ShieldCheck, Stethoscope, UserCheck } from "lucide-react";
+import {
+  AlertCircle,
+  Calendar,
+  Globe,
+  HeartHandshake,
+  Pill,
+  RefreshCw,
+  ShieldCheck,
+  Stethoscope,
+  User,
+  UserCheck,
+} from "lucide-react";
 import { apiClient } from "./api/client";
 import { ReachAdhereSection } from "./components/adhere/ReachAdhereSection";
 import { OverviewCards } from "./components/clinic/OverviewCards";
@@ -8,14 +19,26 @@ import {
   PatientListSection,
   type RiskFilterOption,
 } from "./components/clinic/PatientListSection";
+import { CaregiverWorkspace } from "./components/workspaces/CaregiverWorkspace";
+import { DutyNurseWorkspace } from "./components/workspaces/DutyNurseWorkspace";
+import { PatientWorkspace } from "./components/workspaces/PatientWorkspace";
+import { PharmacistWorkspace } from "./components/workspaces/PharmacistWorkspace";
+import { getTranslation, LANGUAGE_OPTIONS, type SupportedLanguage } from "./i18n";
 import type {
   DemoPatientProfile,
   DemoPatientSummary,
   HealthResponse,
   OverviewResponse,
+  WorkspaceRole,
 } from "./types/api";
 
-type ClinicRole = "Doctor" | "Duty Nurse";
+const WORKSPACE_ROLES: Array<{ role: WorkspaceRole; icon: typeof User }> = [
+  { role: "Patient", icon: User },
+  { role: "Caregiver", icon: HeartHandshake },
+  { role: "Doctor", icon: Stethoscope },
+  { role: "Duty Nurse", icon: UserCheck },
+  { role: "Pharmacist", icon: Pill },
+];
 
 function formatCurrentDate(): string {
   return new Intl.DateTimeFormat("en-IN", {
@@ -27,7 +50,8 @@ function formatCurrentDate(): string {
 }
 
 export default function App() {
-  const [activeRole, setActiveRole] = useState<ClinicRole>("Duty Nurse");
+  const [activeRole, setActiveRole] = useState<WorkspaceRole>("Doctor");
+  const [language, setLanguage] = useState<SupportedLanguage>("en");
   const [health, setHealth] = useState<HealthResponse | null>(null);
   const [overview, setOverview] = useState<OverviewResponse | null>(null);
   const [loading, setLoading] = useState<boolean>(true);
@@ -35,14 +59,20 @@ export default function App() {
   const [resetting, setResetting] = useState<boolean>(false);
   const [statusMessage, setStatusMessage] = useState<string | null>(null);
 
+  // Shared active patient for Patient / Caregiver / Duty Nurse / Pharmacist workspaces
+  const [activePatientId, setActivePatientId] = useState<number>(1);
+
+  // Doctor clinic dashboard state
   const [searchQuery, setSearchQuery] = useState<string>("");
   const [riskFilter, setRiskFilter] = useState<RiskFilterOption>("ALL");
   const [selectedPatientId, setSelectedPatientId] = useState<number | null>(null);
   const [selectedProfile, setSelectedProfile] = useState<DemoPatientProfile | null>(null);
   const [profileLoading, setProfileLoading] = useState<boolean>(false);
   const [profileError, setProfileError] = useState<string | null>(null);
+  const [quickCreatePatientId, setQuickCreatePatientId] = useState<number | null>(null);
 
   const currentDate = formatCurrentDate();
+  const t = getTranslation(language);
 
   const loadClinicData = useCallback(async () => {
     try {
@@ -53,11 +83,16 @@ export default function App() {
       ]);
       setHealth(healthRes);
       setOverview(overviewRes);
+      if (overviewRes.patients.length > 0) {
+        setActivePatientId((prev) =>
+          overviewRes.patients.some((p) => p.id === prev) ? prev : overviewRes.patients[0].id
+        );
+      }
     } catch (err) {
       setError(
         err instanceof Error
           ? err.message
-          : "Unable to reach the PostCareAI backend service."
+          : "Unable to reach the REACH / PostCareAI backend service."
       );
     } finally {
       setLoading(false);
@@ -80,9 +115,7 @@ export default function App() {
       setSelectedProfile(profile);
     } catch (err) {
       setSelectedProfile(null);
-      setProfileError(
-        err instanceof Error ? err.message : "Unable to load patient profile."
-      );
+      setProfileError(err instanceof Error ? err.message : "Unable to load patient profile.");
     } finally {
       setProfileLoading(false);
     }
@@ -118,7 +151,8 @@ export default function App() {
       setProfileError(null);
       setSearchQuery("");
       setRiskFilter("ALL");
-      setStatusMessage(`${res.message} (${res.patient_count} patients loaded)`);
+      setQuickCreatePatientId(null);
+      setStatusMessage(`${res.message} (${res.patient_count} fictional demo patients restored)`);
     } catch (err) {
       setError(err instanceof Error ? err.message : "Failed to reset demo data.");
     } finally {
@@ -130,103 +164,134 @@ export default function App() {
 
   return (
     <div className="min-h-screen bg-[#F3F7F6] text-[#0F2A2A]">
-      {/* Clinic Dashboard Header */}
+      {/* REACH Platform Header */}
       <header className="bg-[#0D4F4C] text-white">
-        <div className="mx-auto flex max-w-6xl flex-col gap-4 px-4 py-4 sm:px-6 lg:flex-row lg:items-center lg:justify-between">
-          <div className="flex items-start gap-3">
-            <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl border border-white/20 bg-white/15">
-              <ShieldCheck className="h-6 w-6 text-white" aria-hidden="true" />
-            </div>
-            <div>
-              <p className="text-xs font-semibold uppercase tracking-wider text-teal-100">
-                REACH / PostCareAI
-              </p>
-              <h1 className="text-xl font-bold tracking-tight">Clinic Dashboard</h1>
-              <div className="mt-1 flex flex-wrap items-center gap-3 text-xs text-teal-100">
-                <span className="inline-flex items-center gap-1.5">
-                  <Calendar className="h-3.5 w-3.5" aria-hidden="true" />
-                  {currentDate}
-                </span>
-                {health && (
-                  <span className="rounded-md bg-white/10 px-2 py-0.5 font-medium text-teal-50">
-                    Backend: {health.database}
-                  </span>
-                )}
+        <div className="mx-auto max-w-6xl space-y-4 px-4 py-4 sm:px-6">
+          <div className="flex flex-col gap-4 lg:flex-row lg:items-center lg:justify-between">
+            <div className="flex items-start gap-3">
+              <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl border border-white/20 bg-white/15">
+                <ShieldCheck className="h-6 w-6 text-white" aria-hidden="true" />
               </div>
+              <div>
+                <div className="flex flex-wrap items-center gap-2">
+                  <h1 className="text-xl font-bold tracking-tight">REACH</h1>
+                  <span className="rounded-full bg-white/15 px-2.5 py-0.5 text-xs font-semibold text-teal-50">
+                    Recovery, Engagement, Adherence, Continuity &amp; Health
+                  </span>
+                </div>
+                <div className="mt-1 flex flex-wrap items-center gap-3 text-xs text-teal-100">
+                  <span className="inline-flex items-center gap-1.5">
+                    <Calendar className="h-3.5 w-3.5" aria-hidden="true" />
+                    {currentDate}
+                  </span>
+                  {health && (
+                    <span className="rounded-md bg-white/10 px-2 py-0.5 font-medium text-teal-50">
+                      Backend: {health.database}
+                    </span>
+                  )}
+                  <span className="rounded-md bg-white/10 px-2 py-0.5 font-medium text-teal-50">
+                    Hackathon Demo Simulation
+                  </span>
+                </div>
+              </div>
+            </div>
+
+            <div className="flex flex-wrap items-center gap-2.5">
+              {/* Language Scaffolding Selector */}
+              <div className="inline-flex items-center gap-1.5 rounded-lg border border-white/20 bg-white/10 px-2.5">
+                <Globe className="h-4 w-4 text-teal-100" aria-hidden="true" />
+                <select
+                  aria-label="Select interface language"
+                  value={language}
+                  onChange={(e) => setLanguage(e.target.value as SupportedLanguage)}
+                  className="bg-transparent py-2 pr-1 text-xs font-medium text-white focus:outline-none"
+                >
+                  {LANGUAGE_OPTIONS.map((opt) => (
+                    <option key={opt.code} value={opt.code} className="text-[#0F2A2A]">
+                      {opt.nativeLabel}
+                    </option>
+                  ))}
+                </select>
+              </div>
+
+              <button
+                type="button"
+                onClick={handleResetDemo}
+                disabled={resetting}
+                className="inline-flex items-center gap-2 rounded-lg bg-white px-3.5 py-2 text-xs font-semibold text-[#0D4F4C] hover:bg-teal-50 disabled:opacity-60"
+              >
+                <RefreshCw className="h-3.5 w-3.5" aria-hidden="true" />
+                {resetting ? "Resetting..." : "Reset Demo Data"}
+              </button>
             </div>
           </div>
 
-          <div className="flex flex-wrap items-center gap-3">
-            {/* Visual Doctor / Duty Nurse Role Selector */}
-            <div
-              role="group"
-              aria-label="Clinical role view selector"
-              className="inline-flex rounded-lg border border-white/25 bg-white/10 p-1"
-            >
-              <button
-                type="button"
-                aria-pressed={activeRole === "Doctor"}
-                onClick={() => setActiveRole("Doctor")}
-                className={`inline-flex items-center gap-1.5 rounded-md px-3 py-1.5 text-xs font-semibold ${
-                  activeRole === "Doctor"
-                    ? "bg-white text-[#0D4F4C]"
-                    : "text-teal-50 hover:bg-white/10"
-                }`}
-              >
-                <Stethoscope className="h-3.5 w-3.5" aria-hidden="true" />
-                Doctor
-              </button>
-              <button
-                type="button"
-                aria-pressed={activeRole === "Duty Nurse"}
-                onClick={() => setActiveRole("Duty Nurse")}
-                className={`inline-flex items-center gap-1.5 rounded-md px-3 py-1.5 text-xs font-semibold ${
-                  activeRole === "Duty Nurse"
-                    ? "bg-white text-[#0D4F4C]"
-                    : "text-teal-50 hover:bg-white/10"
-                }`}
-              >
-                <UserCheck className="h-3.5 w-3.5" aria-hidden="true" />
-                Duty Nurse
-              </button>
-            </div>
-
-            <button
-              type="button"
-              onClick={handleResetDemo}
-              disabled={resetting}
-              className="inline-flex items-center gap-2 rounded-lg bg-white px-3.5 py-2 text-xs font-semibold text-[#0D4F4C] hover:bg-teal-50 disabled:opacity-60"
-            >
-              <RefreshCw className="h-3.5 w-3.5" aria-hidden="true" />
-              {resetting ? "Resetting..." : "Reset Demo Data"}
-            </button>
+          {/* 5 Simulated Role Workspaces Switcher */}
+          <div
+            role="group"
+            aria-label="Simulated role workspace switcher"
+            className="flex flex-wrap items-center gap-1.5 border-t border-white/15 pt-3"
+          >
+            <span className="mr-1 text-xs font-semibold text-teal-100">
+              Simulated Role Workspace:
+            </span>
+            {WORKSPACE_ROLES.map(({ role, icon: Icon }) => {
+              const active = activeRole === role;
+              return (
+                <button
+                  key={role}
+                  type="button"
+                  aria-pressed={active}
+                  onClick={() => {
+                    setActiveRole(role);
+                    setSelectedPatientId(null);
+                  }}
+                  className={`inline-flex items-center gap-1.5 rounded-lg px-3 py-2 text-xs font-semibold ${
+                    active
+                      ? "bg-white text-[#0D4F4C]"
+                      : "bg-white/10 text-teal-50 hover:bg-white/20"
+                  }`}
+                >
+                  <Icon className="h-3.5 w-3.5" aria-hidden="true" />
+                  {role}
+                </button>
+              );
+            })}
           </div>
         </div>
       </header>
 
-      <main className="mx-auto max-w-6xl space-y-6 px-4 py-6 sm:px-6">
-        {/* Role context bar */}
+      <main className="mx-auto max-w-6xl space-y-5 px-4 py-6 sm:px-6">
+        {/* Pending clinical translation review notice */}
+        {t.meta.medicalReviewStatus === "pending_clinical_review" && (
+          <div className="rounded-xl border border-[#FDE68A] bg-[#FFFBEB] px-4 py-3 text-xs text-[#92400E]">
+            <strong>Medical Translation Review Notice:</strong> {t.meta.englishLabel} medical
+            terminology is currently marked <code>pending_clinical_review</code> and has not yet
+            been clinically validated. English fallback remains active for clinical records.
+          </div>
+        )}
+
+        {/* Role simulation disclaimer */}
         <div className="flex flex-col justify-between gap-2 rounded-xl border border-teal-900/10 bg-white px-4 py-3 text-xs text-slate-600 sm:flex-row sm:items-center">
           <span>
-            Active view: <strong className="text-[#0D4F4C]">{activeRole}</strong> (demo role
-            simulation &bull; not authenticated &bull; shared post-discharge cohort)
+            Active Workspace: <strong className="text-[#0D4F4C]">{activeRole}</strong> &bull;
+            Simulated role switching for hackathon demonstration (not production authentication)
+            &bull; Fictional patients only
           </span>
           {overview && (
             <span>Last synced: {new Date(overview.last_synced_at).toLocaleTimeString()}</span>
           )}
         </div>
 
-        {/* Status feedback banner */}
         {statusMessage && (
           <div
             role="status"
-            className="rounded-xl border border-[#A7F3D0] bg-[#ECFDF5] px-4 py-3 text-sm font-medium text-[#065F46]"
+            className="rounded-xl border border-[#A7F3D0] bg-[#ECFDF5] px-4 py-3 text-xs font-medium text-[#065F46]"
           >
             {statusMessage}
           </div>
         )}
 
-        {/* Error state */}
         {error && (
           <div
             role="alert"
@@ -235,7 +300,7 @@ export default function App() {
             <div className="flex items-start gap-2.5">
               <AlertCircle className="mt-0.5 h-5 w-5 shrink-0" aria-hidden="true" />
               <div>
-                <p className="font-semibold">Unable to load clinic patient data</p>
+                <p className="font-semibold">Unable to load REACH data</p>
                 <p className="mt-0.5 text-xs">{error}</p>
               </div>
             </div>
@@ -249,20 +314,47 @@ export default function App() {
           </div>
         )}
 
-        {/* Loading state */}
         {loading ? (
           <section
-            aria-label="Loading clinic dashboard"
+            aria-label="Loading REACH workspace"
             className="rounded-xl border border-teal-900/10 bg-white p-8 text-center text-sm text-slate-600"
           >
-            Loading discharged patient cohort from FastAPI...
+            Loading shared REACH cohort from FastAPI...
           </section>
+        ) : activeRole === "Patient" ? (
+          <PatientWorkspace
+            patients={patients}
+            selectedPatientId={activePatientId}
+            onSelectPatientId={setActivePatientId}
+          />
+        ) : activeRole === "Caregiver" ? (
+          <CaregiverWorkspace
+            patients={patients}
+            selectedPatientId={activePatientId}
+            onSelectPatientId={setActivePatientId}
+          />
+        ) : activeRole === "Duty Nurse" ? (
+          <DutyNurseWorkspace
+            patients={patients}
+            selectedPatientId={activePatientId}
+            onSelectPatientId={setActivePatientId}
+          />
+        ) : activeRole === "Pharmacist" ? (
+          <PharmacistWorkspace
+            patients={patients}
+            selectedPatientId={activePatientId}
+            onSelectPatientId={setActivePatientId}
+          />
         ) : selectedPatientId !== null ? (
           <PatientDetailPanel
             profile={selectedProfile}
             loading={profileLoading}
             error={profileError}
-            activeRole={activeRole}
+            activeRole="Doctor"
+            onCreatePrescriptionForPatient={(pid) => {
+              setSelectedPatientId(null);
+              setQuickCreatePatientId(pid);
+            }}
             onRetry={() => void loadPatientProfile(selectedPatientId)}
             onBack={() => setSelectedPatientId(null)}
           />
@@ -277,7 +369,13 @@ export default function App() {
               onRiskFilterChange={setRiskFilter}
               onSelectPatient={(patient) => setSelectedPatientId(patient.id)}
             />
-            <ReachAdhereSection patients={patients} activeRole={activeRole} />
+            <ReachAdhereSection
+              patients={patients}
+              activeRole="Doctor"
+              quickCreatePatientId={quickCreatePatientId}
+              onQuickCreateHandled={() => setQuickCreatePatientId(null)}
+              onSwitchToDoctor={() => setActiveRole("Doctor")}
+            />
           </>
         )}
       </main>

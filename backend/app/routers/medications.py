@@ -21,6 +21,7 @@ from ..schemas import (
     RejectPlanRequest,
     SubmitPlanRequest,
 )
+from ..services.notifications_service import create_notification
 
 router = APIRouter(prefix="/api", tags=["reach-adhere"])
 
@@ -359,6 +360,21 @@ def approve_medication_plan(
             reason=payload.notes.strip() if payload.notes and payload.notes.strip() else None,
             action_at=now,
         )
+    )
+    create_notification(
+        db,
+        patient_id=plan.patient_id,
+        recipient_role="Patient",
+        recipient_name=plan.patient.full_name if plan.patient else f"Patient #{plan.patient_id}",
+        notification_type="MEDICATION_REMINDER",
+        title=f"Medication Plan #{plan.id} Approved",
+        message=(
+            f"Dr. {payload.doctor_name} approved your prescription plan (v{plan.version}) "
+            f"with {len(plan.entries)} medication(s). View your daily schedule in REACH Adhere."
+        ),
+        related_event_type="MedicationPlan",
+        related_event_id=plan.id,
+        dedupe_key=f"plan_approved:{plan.id}",
     )
     db.commit()
 

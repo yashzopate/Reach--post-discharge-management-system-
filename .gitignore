@@ -10,3 +10,19 @@ backend/postcare.db
 frontend/node_modules/
 frontend/dist/
 .DS_Store
+
+# Environment & secrets
+.env
+.env.*
+!.env.example
+
+# Python generated
+__pycache__/
+*.db-wal
+*.db-journal
+
+# TypeScript build cache
+frontend/tsconfig.tsbuildinfo
+
+# Editor
+.vscode/

@@ -15,6 +15,9 @@ import { PrescriptionReviewPanel } from "./PrescriptionReviewPanel";
 interface ReachAdhereSectionProps {
   patients: DemoPatientSummary[];
   activeRole: "Doctor" | "Duty Nurse";
+  quickCreatePatientId?: number | null;
+  onQuickCreateHandled?: () => void;
+  onSwitchToDoctor?: () => void;
 }
 
 type StatusFilter = "ALL" | PlanStatus;
@@ -27,7 +30,13 @@ const STATUS_FILTERS: StatusFilter[] = [
   "Rejected",
 ];
 
-export function ReachAdhereSection({ patients, activeRole }: ReachAdhereSectionProps) {
+export function ReachAdhereSection({
+  patients,
+  activeRole,
+  quickCreatePatientId,
+  onQuickCreateHandled,
+  onSwitchToDoctor,
+}: ReachAdhereSectionProps) {
   const [plans, setPlans] = useState<MedicationPlan[]>([]);
   const [loading, setLoading] = useState<boolean>(true);
   const [error, setError] = useState<string | null>(null);
@@ -68,6 +77,17 @@ export function ReachAdhereSection({ patients, activeRole }: ReachAdhereSectionP
       setSelectedPlan(null);
     }
   }, [patients.length]);
+
+  useEffect(() => {
+    if (quickCreatePatientId) {
+      setPatientFilter(String(quickCreatePatientId));
+      setActionError(null);
+      setFeedback(null);
+      setSelectedPlan(null);
+      setViewMode("create");
+      onQuickCreateHandled?.();
+    }
+  }, [quickCreatePatientId, onQuickCreateHandled]);
 
   const filteredPlans = plans.filter((plan) => {
     const matchesPatient =
@@ -211,9 +231,21 @@ export function ReachAdhereSection({ patients, activeRole }: ReachAdhereSectionP
                 New Draft Plan
               </button>
             ) : (
-              <span className="rounded-lg border border-[#FDE68A] bg-[#FFFBEB] px-3 py-2 text-xs font-medium text-[#92400E]">
-                Switch header role to <strong>Doctor</strong> to create or approve prescriptions
-              </span>
+              <button
+                type="button"
+                disabled={patients.length === 0}
+                onClick={() => {
+                  onSwitchToDoctor?.();
+                  setActionError(null);
+                  setFeedback(null);
+                  setSelectedPlan(null);
+                  setViewMode("create");
+                }}
+                className="inline-flex items-center gap-2 rounded-lg border border-[#0D4F4C] bg-[#E3F2F0] px-4 py-2 text-xs font-semibold text-[#0D4F4C] hover:bg-[#d3ebe8] disabled:opacity-50"
+              >
+                <Plus className="h-4 w-4" aria-hidden="true" />
+                Switch to Doctor &amp; Create Prescription
+              </button>
             )}
           </div>
         )}

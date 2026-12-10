@@ -5,7 +5,17 @@ from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
 from .database import Base, SessionLocal, engine
-from .routers import demo, health, medications, patients
+from .routers import (
+    adherence,
+    care,
+    connect,
+    demo,
+    gamification,
+    health,
+    medications,
+    notifications,
+    patients,
+)
 from .seed import ensure_demo_patients_columns, seed_if_empty
 
 
@@ -45,3 +55,8 @@ app.include_router(health.router)
 app.include_router(demo.router)
 app.include_router(patients.router)
 app.include_router(medications.router)
+app.include_router(notifications.router)
+app.include_router(adherence.router)
+app.include_router(gamification.router)
+app.include_router(care.router)
+app.include_router(connect.router)

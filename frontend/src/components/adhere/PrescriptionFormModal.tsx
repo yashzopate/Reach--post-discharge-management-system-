@@ -1,4 +1,4 @@
-import { useState, type FormEvent } from "react";
+import { useEffect, useState, type FormEvent } from "react";
 import { AlertCircle, Plus, Trash2, X } from "lucide-react";
 import type {
   DemoPatientSummary,
@@ -77,6 +77,12 @@ export function PrescriptionFormPanel({
       : [createBlankEntry()]
   );
   const [validationError, setValidationError] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (mode === "create" && !patientId && patients.length > 0) {
+      setPatientId(defaultPatientId ?? patients[0].id);
+    }
+  }, [mode, patientId, defaultPatientId, patients]);
 
   const updateEntry = (index: number, field: keyof MedicationEntryInput, value: string) => {
     setEntries((prev) =>

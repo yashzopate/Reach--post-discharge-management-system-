@@ -1,3 +1,4 @@
+import { useState } from "react";
 import {
   Activity,
   AlertCircle,
@@ -9,11 +10,13 @@ import {
   FileText,
   HeartPulse,
   Phone,
+  Pill,
   ShieldAlert,
   User,
 } from "lucide-react";
 import type { DemoPatientProfile } from "../../types/api";
 import { PatientMedicationsSection } from "../adhere/PatientMedicationsSection";
+import { DoctorFollowUpSummaryPanel } from "../care/DoctorFollowUpSummaryPanel";
 import { RiskStatusBadge } from "./RiskStatusBadge";
 
 interface PatientDetailPanelProps {
@@ -21,6 +24,7 @@ interface PatientDetailPanelProps {
   loading: boolean;
   error: string | null;
   activeRole: "Doctor" | "Duty Nurse";
+  onCreatePrescriptionForPatient?: (patientId: number) => void;
   onRetry: () => void;
   onBack: () => void;
 }
@@ -73,12 +77,15 @@ export function PatientDetailPanel({
   loading,
   error,
   activeRole,
+  onCreatePrescriptionForPatient,
   onRetry,
   onBack,
 }: PatientDetailPanelProps) {
+  const [detailTab, setDetailTab] = useState<"profile" | "followup">("profile");
+
   return (
     <section aria-label="Patient profile" className="space-y-4">
-      <div>
+      <div className="flex flex-wrap items-center justify-between gap-3">
         <button
           type="button"
           onClick={onBack}
@@ -87,6 +94,48 @@ export function PatientDetailPanel({
           <ArrowLeft className="h-4 w-4" aria-hidden="true" />
           Back to Clinic Dashboard
         </button>
+
+        {profile && (
+          <div className="flex flex-wrap items-center gap-2">
+            <div className="inline-flex rounded-lg border border-teal-900/15 bg-white p-1">
+              <button
+                type="button"
+                aria-pressed={detailTab === "profile"}
+                onClick={() => setDetailTab("profile")}
+                className={`rounded-md px-3 py-1.5 text-xs font-semibold ${
+                  detailTab === "profile"
+                    ? "bg-[#0D4F4C] text-white"
+                    : "text-[#0D4F4C] hover:bg-[#E3F2F0]"
+                }`}
+              >
+                Patient Profile
+              </button>
+              <button
+                type="button"
+                aria-pressed={detailTab === "followup"}
+                onClick={() => setDetailTab("followup")}
+                className={`rounded-md px-3 py-1.5 text-xs font-semibold ${
+                  detailTab === "followup"
+                    ? "bg-[#0D4F4C] text-white"
+                    : "text-[#0D4F4C] hover:bg-[#E3F2F0]"
+                }`}
+              >
+                Doctor Follow-Up Summary
+              </button>
+            </div>
+
+            {activeRole === "Doctor" && onCreatePrescriptionForPatient && (
+              <button
+                type="button"
+                onClick={() => onCreatePrescriptionForPatient(profile.id)}
+                className="inline-flex items-center gap-1.5 rounded-lg bg-[#0D4F4C] px-3.5 py-2 text-xs font-semibold text-white hover:bg-[#0F6661]"
+              >
+                <Pill className="h-4 w-4" aria-hidden="true" />
+                Create Medication Plan
+              </button>
+            )}
+          </div>
+        )}
       </div>
 
       {loading ? (
@@ -120,6 +169,8 @@ export function PatientDetailPanel({
             Select a patient from the Clinic Dashboard to view their complete profile.
           </p>
         </div>
+      ) : detailTab === "followup" ? (
+        <DoctorFollowUpSummaryPanel patientId={profile.id} activeRole={activeRole} />
       ) : (
         <div className="space-y-5">
           {/* Patient Identity Banner */}
