@@ -532,6 +532,26 @@ class RedeemRewardRequest(BaseModel):
     item_id: int
 
 
+class RecoveryTreeResponse(BaseModel):
+    patient_id: int
+    overall_progress_pct: float
+    daily_activity_score_pct: float
+    milestone_score_pct: float
+    current_stage: str
+    highest_progress_pct: float
+    completed_eligible_activities: int
+    total_eligible_activities: int
+    completed_applicable_milestones: int
+    total_applicable_milestones: int
+    daily_activity_available: bool
+    milestone_available: bool
+    has_eligible_records: bool
+    last_updated_at: datetime
+    calculation_version: str
+    daily_activity_weight: float
+    milestone_weight: float
+
+
 # --- REACH Care: Recovery Check-ins, Red Flags, Appointments, Observations ---
 
 
@@ -610,7 +630,7 @@ class AppointmentUpdate(BaseModel):
     appointment_time: str | None = Field(default=None, max_length=20)
     status: AppointmentStatus | None = None
     notes: str | None = None
-    next_follow_up_date: str | None = None
+    next_follow_up_date: str | None = Field(default=None, max_length=20)
     notify_caregiver: bool | None = None
 
     @field_validator("appointment_date", "next_follow_up_date")

@@ -18,10 +18,12 @@ from ..schemas import (
     RecoveryTaskResponse,
     RedeemRewardRequest,
     RewardRedemptionResponse,
+    RecoveryTreeResponse,
 )
 from ..services.gamification_service import (
     award_points_once,
     build_gamification_dashboard,
+    build_recovery_tree,
     get_or_create_profile,
 )
 from ..services.notifications_service import create_notification
@@ -47,6 +49,16 @@ def get_gamification_dashboard(
     """Return tasks, streaks, points, achievements, and simulated reward catalogue."""
     _get_patient_or_404(db, patient_id)
     return build_gamification_dashboard(db, patient_id)
+
+
+@router.get("/{patient_id}/recovery-tree", response_model=RecoveryTreeResponse)
+def get_recovery_tree(
+    patient_id: int,
+    db: Session = Depends(get_db),
+) -> RecoveryTreeResponse:
+    """Return real patient-specific Recovery Tree progress and safely documented availability."""
+    _get_patient_or_404(db, patient_id)
+    return RecoveryTreeResponse.model_validate(build_recovery_tree(db, patient_id))
 
 
 @router.post("/{patient_id}/tasks/{task_id}/complete", response_model=RecoveryTaskResponse)

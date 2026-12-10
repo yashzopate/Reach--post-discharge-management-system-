@@ -79,6 +79,10 @@ class DemoPatient(Base):
         uselist=False,
         cascade="all, delete-orphan",
     )
+    recovery_milestones: Mapped[list["RecoveryMilestone"]] = relationship(
+        back_populates="patient",
+        cascade="all, delete-orphan",
+    )
 
 
 class MedicationPlan(Base):
@@ -377,6 +381,7 @@ class GamificationProfile(Base):
     current_streak_days: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
     longest_streak_days: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
     last_active_date: Mapped[str | None] = mapped_column(String(20), nullable=True)
+    highest_tree_progress_pct: Mapped[float] = mapped_column(Float, nullable=False, default=0.0)
     updated_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True),
         nullable=False,
@@ -641,3 +646,34 @@ class DemoMedicineAvailability(Base):
     fictional_price_inr: Mapped[str] = mapped_column(String(40), nullable=False, default="Demo N/A")
 
     pharmacy: Mapped["Pharmacy"] = relationship(back_populates="inventory")
+
+
+class RecoveryMilestone(Base):
+    """Clinician-approved recovery objective; no patient or UI workflow may approve it."""
+
+    __tablename__ = "recovery_milestones"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, index=True)
+    patient_id: Mapped[int] = mapped_column(
+        Integer,
+        ForeignKey("demo_patients.id", ondelete="CASCADE"),
+        nullable=False,
+        index=True,
+    )
+    title: Mapped[str] = mapped_column(String(180), nullable=False)
+    description: Mapped[str] = mapped_column(Text, nullable=False, default="")
+    status: Mapped[str] = mapped_column(String(32), nullable=False, default="Pending", index=True)
+    due_date: Mapped[str | None] = mapped_column(String(20), nullable=True, index=True)
+    is_active: Mapped[bool] = mapped_column(Boolean, nullable=False, default=True, index=True)
+    approved_by_name: Mapped[str | None] = mapped_column(String(120), nullable=True)
+    approved_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    completed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    completed_by_role: Mapped[str | None] = mapped_column(String(32), nullable=True)
+    completed_by_name: Mapped[str | None] = mapped_column(String(120), nullable=True)
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True),
+        nullable=False,
+        default=lambda: datetime.now(timezone.utc),
+    )
+
+    patient: Mapped["DemoPatient"] = relationship(back_populates="recovery_milestones")

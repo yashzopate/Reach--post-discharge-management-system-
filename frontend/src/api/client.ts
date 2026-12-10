@@ -23,6 +23,7 @@ import type {
   RecoveryCheckInResult,
   RecoveryLog,
   RecoveryTask,
+  RecoveryTreeData,
   RedFlagEvent,
   ResetResponse,
   RewardRedemption,
@@ -193,6 +194,8 @@ export const apiClient = {
   // Gamification
   getGamificationDashboard: (patientId: number) =>
     requestJson<GamificationDashboard>(`/api/gamification/${patientId}`),
+  getRecoveryTree: (patientId: number) =>
+    requestJson<RecoveryTreeData>(`/api/gamification/${patientId}/recovery-tree`),
   completeRecoveryTask: (patientId: number, taskId: number) =>
     requestJson<RecoveryTask>(`/api/gamification/${patientId}/tasks/${taskId}/complete`, {
       method: "POST",

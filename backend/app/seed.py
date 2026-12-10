@@ -25,6 +25,7 @@ from .models import (
     Pharmacy,
     PrescriptionApprovalHistory,
     RecoveryLog,
+    RecoveryMilestone,
     RecoveryTask,
     RedFlagEvent,
     RewardCatalogueItem,
@@ -293,6 +294,20 @@ def ensure_demo_patients_columns(engine: Engine) -> None:
                 )
 
 
+def ensure_recovery_tree_columns(engine: Engine) -> None:
+    """Safely add the highest earned tree percentage to existing gamification profiles."""
+    with engine.begin() as conn:
+        rows = conn.execute(text("PRAGMA table_info(gamification_profiles)")).fetchall()
+        existing_columns = {row[1] for row in rows}
+        if "highest_tree_progress_pct" not in existing_columns:
+            conn.execute(
+                text(
+                    "ALTER TABLE gamification_profiles "
+                    "ADD COLUMN highest_tree_progress_pct FLOAT NOT NULL DEFAULT 0.0"
+                )
+            )
+
+
 def _seed_supporting_domain_data(db: Session) -> None:
     """Seed caregiver links, tasks, gamification defaults, appointments, and REACH Connect."""
     today = date.today()
@@ -540,6 +555,7 @@ def reset_demo_data(db: Session) -> int:
     db.query(AdherenceLog).delete()
     db.query(RecoveryTask).delete()
     db.query(Appointment).delete()
+    db.query(RecoveryMilestone).delete()
     db.query(CareTeamObservation).delete()
     db.query(CaregiverLink).delete()
     db.query(PrescriptionApprovalHistory).delete()

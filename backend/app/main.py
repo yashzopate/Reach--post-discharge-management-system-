@@ -16,7 +16,7 @@ from .routers import (
     notifications,
     patients,
 )
-from .seed import ensure_demo_patients_columns, seed_if_empty
+from .seed import ensure_demo_patients_columns, ensure_recovery_tree_columns, seed_if_empty
 
 
 @asynccontextmanager
@@ -24,6 +24,7 @@ async def lifespan(_: FastAPI):
     """Create/migrate database tables and seed baseline fictional data on startup."""
     Base.metadata.create_all(bind=engine)
     ensure_demo_patients_columns(engine)
+    ensure_recovery_tree_columns(engine)
     db = SessionLocal()
     try:
         seed_if_empty(db)

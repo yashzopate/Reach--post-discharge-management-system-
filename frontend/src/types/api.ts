@@ -418,3 +418,23 @@ export interface PrescribedMedicineAvailability {
     fictional_price_inr: string;
   }>;
 }
+
+export interface RecoveryTreeData {
+  patient_id: number;
+  overall_progress_pct: number;
+  daily_activity_score_pct: number;
+  milestone_score_pct: number;
+  current_stage: "Seed" | "Sprout" | "Sapling" | "Growing Tree" | "Flourishing Tree";
+  highest_progress_pct: number;
+  completed_eligible_activities: number;
+  total_eligible_activities: number;
+  completed_applicable_milestones: number;
+  total_applicable_milestones: number;
+  daily_activity_available: boolean;
+  milestone_available: boolean;
+  has_eligible_records: boolean;
+  last_updated_at: string;
+  calculation_version: string;
+  daily_activity_weight: number;
+  milestone_weight: number;
+}

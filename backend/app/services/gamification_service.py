@@ -5,7 +5,13 @@ from sqlalchemy.orm import Session
 
 from ..models import (
     Achievement,
+    AdherenceLog,
+    CaregiverMedicationConfirmation,
     GamificationProfile,
+    MedicationEntry,
+    MedicationPlan,
+    RecoveryLog,
+    RecoveryMilestone,
     RecoveryTask,
     RewardCatalogueItem,
     RewardRedemption,
@@ -20,6 +26,10 @@ from ..schemas import (
     RewardTransactionResponse,
 )
 from .notifications_service import create_notification
+
+
+DAILY_ACTIVITY_WEIGHT = 0.70
+MILESTONE_WEIGHT = 0.30
 
 
 def get_or_create_profile(db: Session, patient_id: int) -> GamificationProfile:
@@ -231,3 +241,255 @@ def build_gamification_dashboard(
         redemptions=[RewardRedemptionResponse.model_validate(r) for r in redemptions],
         transactions=[RewardTransactionResponse.model_validate(tx) for tx in transactions],
     )
+
+
+def derive_schedule_slots(frequency: str, timing: str) -> list[str]:
+    """Derive daily dose slots from the existing free-text prescription fields."""
+    freq_lower = frequency.lower()
+    timing_lower = timing.lower()
+
+    if "thrice" in freq_lower or "three" in freq_lower or "tid" in freq_lower or "3" in freq_lower:
+        return ["08:00 (Morning)", "14:00 (Afternoon)", "20:00 (Night)"]
+    if "twice" in freq_lower or "two" in freq_lower or "bid" in freq_lower or "2" in freq_lower:
+        return ["08:00 (Morning)", "20:00 (Night)"]
+    if "night" in timing_lower or "bedtime" in timing_lower or "hs" in freq_lower:
+        return ["21:00 (Night)"]
+    if "afternoon" in timing_lower or "lunch" in timing_lower:
+        return ["13:30 (Afternoon)"]
+    if "sos" in freq_lower or "needed" in freq_lower:
+        return ["As Needed (SOS)"]
+    return ["08:30 (Morning)"]
+
+
+def clamp_percentage(value: float) -> float:
+    return max(0.0, min(100.0, value))
+
+
+def calculate_percentage(completed: int, total: int) -> float:
+    if total <= 0:
+        return 0.0
+    return clamp_percentage((completed / total) * 100.0)
+
+
+def get_tree_stage(progress_pct: float) -> str:
+    progress_pct = clamp_percentage(progress_pct)
+    if progress_pct < 20:
+        return "Seed"
+    if progress_pct < 40:
+        return "Sprout"
+    if progress_pct < 60:
+        return "Sapling"
+    if progress_pct < 80:
+        return "Growing Tree"
+    return "Flourishing Tree"
+
+
+def build_recovery_tree(db: Session, patient_id: int) -> dict:
+    """Build a real, patient-specific, de-duplicated engagement progress response."""
+    today = date.today()
+    today_iso = today.isoformat()
+
+    # Medication activities: each entry/date/slot is one occurrence.
+    medication_occurrences: dict[tuple[int, str, str], bool] = {}
+    approved_plans = (
+        db.query(MedicationPlan)
+        .filter(
+            MedicationPlan.patient_id == patient_id,
+            MedicationPlan.status == "Approved",
+        )
+        .all()
+    )
+    for plan in approved_plans:
+        entries = db.query(MedicationEntry).filter(MedicationEntry.plan_id == plan.id).all()
+        for entry in entries:
+            try:
+                entry_start = date.fromisoformat(entry.start_date)
+                entry_end = date.fromisoformat(entry.end_date)
+            except ValueError:
+                continue
+
+            effective_end = min(entry_end, today)
+            if effective_end < entry_start:
+                continue
+
+            for slot in derive_schedule_slots(entry.frequency, entry.timing):
+                occurrence_date = entry_start
+                while occurrence_date <= effective_end:
+                    key = (entry.id, occurrence_date.isoformat(), slot)
+                    medication_occurrences[key] = False
+                    occurrence_date += timedelta(days=1)
+
+    taken_logs = (
+        db.query(AdherenceLog)
+        .filter(
+            AdherenceLog.patient_id == patient_id,
+            AdherenceLog.action == "Taken",
+            AdherenceLog.scheduled_date <= today_iso,
+        )
+        .all()
+    )
+    confirmations = (
+        db.query(CaregiverMedicationConfirmation)
+        .filter(
+            CaregiverMedicationConfirmation.patient_id == patient_id,
+            CaregiverMedicationConfirmation.confirmation_status.in_(["Witnessed", "Assisted"]),
+        )
+        .all()
+    )
+
+    confirmed_slots = {
+        (item.entry_id, item.scheduled_date, item.scheduled_slot)
+        for item in confirmations
+    }
+
+    activity_completed = 0
+    activity_total = len(medication_occurrences)
+    medication_provenance: dict[tuple[int, str, str], str] = {}
+
+    for log in taken_logs:
+        key = (log.entry_id, log.scheduled_date, log.scheduled_slot)
+        if key not in medication_occurrences:
+            continue
+        medication_occurrences[key] = True
+
+    for key, completed in medication_occurrences.items():
+        if completed:
+            activity_completed += 1
+            medication_provenance[key] = "Caregiver" if key in confirmed_slots else "Patient"
+
+    # Recovery tasks are counted once, excluding medication tasks and future/cancelled/superseded rows.
+    tasks = (
+        db.query(RecoveryTask)
+        .filter(
+            RecoveryTask.patient_id == patient_id,
+            RecoveryTask.scheduled_date <= today_iso,
+        )
+        .all()
+    )
+
+    distinct_tasks: dict[str, RecoveryTask] = {}
+    for task in tasks:
+        if task.status in {"Cancelled", "Superseded", "Skipped_Clinically"}:
+            continue
+        if task.source_type == "MedicationPlan":
+            continue
+        if task.task_type in {"Appointment Prep", "Recovery Check-In"}:
+            continue
+        key = task.dedupe_key or f"task:{task.id}"
+        if key not in distinct_tasks:
+            distinct_tasks[key] = task
+
+    for task in distinct_tasks.values():
+        activity_total += 1
+        if task.status == "Completed" and task.completed_at is not None:
+            try:
+                completion_date = task.completed_at.date().isoformat()
+            except AttributeError:
+                completion_date = str(task.completed_at)[:10]
+            if completion_date <= today_iso:
+                activity_completed += 1
+
+    # Recovery check-ins: count each due task once and accept only a matching real check-in or valid task completion.
+    checkin_dates: set[str] = set()
+    for task in tasks:
+        if task.task_type != "Recovery Check-In":
+            continue
+        if task.status in {"Cancelled", "Superseded", "Skipped_Clinically"}:
+            continue
+        if task.scheduled_date <= today_iso:
+            checkin_dates.add(task.scheduled_date)
+
+    logs_by_date = {
+        item.logged_at.date().isoformat(): item
+        for item in db.query(RecoveryLog).filter(RecoveryLog.patient_id == patient_id).all()
+        if item.logged_at is not None and item.logged_at.date() <= today
+    }
+
+    for scheduled_date in checkin_dates:
+        activity_total += 1
+        matching_task = next(
+            (
+                task for task in tasks
+                if task.task_type == "Recovery Check-In"
+                and task.scheduled_date == scheduled_date
+                and task.status == "Completed"
+                and task.completed_at is not None
+            ),
+            None,
+        )
+        if scheduled_date in logs_by_date:
+            activity_completed += 1
+        elif matching_task is not None:
+            activity_completed += 1
+
+    daily_activity_score = calculate_percentage(activity_completed, activity_total)
+
+    # Clinician-approved milestones. Pending, cancelled, inactive, or unapproved records never count.
+    milestones = (
+        db.query(RecoveryMilestone)
+        .filter(
+            RecoveryMilestone.patient_id == patient_id,
+            RecoveryMilestone.is_active.is_(True),
+            RecoveryMilestone.status.in_(["Approved", "Completed"]),
+        )
+        .all()
+    )
+    applicable_milestones = [
+        milestone for milestone in milestones
+        if milestone.due_date is None or milestone.due_date <= today_iso
+    ]
+    milestone_completed = sum(
+        1 for milestone in applicable_milestones
+        if milestone.completed_at is not None
+        and milestone.status in {"Approved", "Completed"}
+        and milestone.completed_at.date() <= today
+    )
+    milestone_total = len(applicable_milestones)
+    milestone_score = calculate_percentage(milestone_completed, milestone_total)
+
+    activity_available = activity_total > 0
+    milestone_available = milestone_total > 0
+
+    if activity_available and milestone_available:
+        combined = (
+            (daily_activity_score * DAILY_ACTIVITY_WEIGHT)
+            + (milestone_score * MILESTONE_WEIGHT)
+        )
+    elif activity_available:
+        combined = daily_activity_score
+    elif milestone_available:
+        combined = milestone_score
+    else:
+        combined = 0.0
+
+    combined = clamp_percentage(combined)
+
+    profile = get_or_create_profile(db, patient_id)
+    highest = float(profile.highest_tree_progress_pct or 0.0)
+    if combined > highest:
+        profile.highest_tree_progress_pct = combined
+        profile.updated_at = datetime.now(timezone.utc)
+        db.commit()
+        highest = combined
+
+    overall = round(highest, 1)
+
+    return {
+        "patient_id": patient_id,
+        "overall_progress_pct": overall,
+        "daily_activity_score_pct": round(daily_activity_score, 1),
+        "milestone_score_pct": round(milestone_score, 1),
+        "current_stage": get_tree_stage(overall),
+        "highest_progress_pct": round(highest, 1),
+        "completed_eligible_activities": activity_completed,
+        "total_eligible_activities": activity_total,
+        "completed_applicable_milestones": milestone_completed,
+        "total_applicable_milestones": milestone_total,
+        "daily_activity_available": activity_available,
+        "milestone_available": milestone_available,
+        "has_eligible_records": activity_available or milestone_available,
+        "last_updated_at": datetime.now(timezone.utc),
+        "calculation_version": "recovery-tree-v1",
+        "daily_activity_weight": DAILY_ACTIVITY_WEIGHT,
+        "milestone_weight": MILESTONE_WEIGHT,
+    }

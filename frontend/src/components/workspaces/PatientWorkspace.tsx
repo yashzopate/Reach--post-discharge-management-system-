@@ -25,6 +25,7 @@ import type {
   GamificationDashboard,
   NotificationItem,
   RecoveryLog,
+  RecoveryTreeData,
   RedFlagEvent,
   ScheduledDoseItem,
 } from "../../types/api";
@@ -32,6 +33,7 @@ import { PatientMedicationsSection } from "../adhere/PatientMedicationsSection";
 import { AppointmentsManager } from "../care/AppointmentsManager";
 import { ReachConnectPanel } from "../connect/ReachConnectPanel";
 import { NotificationsPanel } from "../shared/NotificationsPanel";
+import { RecoveryTree } from "../gamification/RecoveryTree";
 
 interface PatientWorkspaceProps {
   patients: DemoPatientSummary[];
@@ -87,6 +89,10 @@ export function PatientWorkspace({
   const [checkInNotes, setCheckInNotes] = useState<string>("");
   const [busyAction, setBusyAction] = useState<boolean>(false);
 
+  const [recoveryTree, setRecoveryTree] = useState<RecoveryTreeData | null>(null);
+  const [recoveryTreeLoading, setRecoveryTreeLoading] = useState(true);
+  const [recoveryTreeError, setRecoveryTreeError] = useState<string | null>(null);
+
   const todayIso = new Date().toISOString().slice(0, 10);
 
   const loadWorkspaceData = useCallback(async () => {
@@ -137,6 +143,24 @@ export function PatientWorkspace({
     void loadWorkspaceData();
   }, [loadWorkspaceData]);
 
+  const loadRecoveryTree = useCallback(async () => {
+    if (!selectedPatientId) return;
+    try {
+      setRecoveryTreeError(null);
+      setRecoveryTreeLoading(true);
+      const res = await apiClient.getRecoveryTree(selectedPatientId);
+      setRecoveryTree(res);
+    } catch (err) {
+      setRecoveryTreeError(err instanceof Error ? err.message : "Failed to load Recovery Tree progress.");
+    } finally {
+      setRecoveryTreeLoading(false);
+    }
+  }, [selectedPatientId]);
+
+  useEffect(() => {
+    void loadRecoveryTree();
+  }, [loadRecoveryTree]);
+
   const handleDoseAction = async (
     dose: ScheduledDoseItem,
     action: "Taken" | "Snoozed" | "Unable to Take",
@@ -165,6 +189,7 @@ export function PatientWorkspace({
             : `Recorded Unable to Take for ${dose.medicine_name} without penalty.`
       );
       await loadWorkspaceData();
+      await loadRecoveryTree();
     } catch (err) {
       setError(err instanceof Error ? err.message : "Could not record medication action.");
     } finally {
@@ -185,6 +210,7 @@ export function PatientWorkspace({
           : "No unlogged scheduled doses remaining to mark missed today."
       );
       await loadWorkspaceData();
+      await loadRecoveryTree();
     } catch (err) {
       setError(err instanceof Error ? err.message : "Missed-dose check failed.");
     } finally {
@@ -198,6 +224,7 @@ export function PatientWorkspace({
       await apiClient.completeRecoveryTask(selectedPatientId, taskId);
       setFeedback("Recovery task completed! Progress and points updated.");
       await loadWorkspaceData();
+      await loadRecoveryTree();
     } catch (err) {
       setError(err instanceof Error ? err.message : "Could not complete task.");
     } finally {
@@ -213,6 +240,7 @@ export function PatientWorkspace({
         `Redeemed simulated reward '${res.item_title}' for ${res.points_spent} points.`
       );
       await loadWorkspaceData();
+      await loadRecoveryTree();
     } catch (err) {
       setError(err instanceof Error ? err.message : "Could not redeem reward.");
     } finally {
@@ -255,6 +283,7 @@ export function PatientWorkspace({
           : "Daily check-in recorded."
       );
       await loadWorkspaceData();
+      await loadRecoveryTree();
     } catch (err) {
       setError(err instanceof Error ? err.message : "Failed to save recovery check-in.");
     } finally {
@@ -344,6 +373,16 @@ export function PatientWorkspace({
             </div>
           </div>
         )}
+
+        {/* Recovery Tree */}
+        <div className="mt-4">
+          <RecoveryTree
+            data={recoveryTree}
+            loading={recoveryTreeLoading}
+            error={recoveryTreeError}
+            onRetry={() => void loadRecoveryTree()}
+          />
+        </div>
 
         {/* Navigation between Care, Adhere, Connect, Notifications */}
         <nav
@@ -666,6 +705,7 @@ export function PatientWorkspace({
             onUpdateStatus={async (apptId, payload) => {
               await apiClient.updateAppointment(apptId, payload);
               await loadWorkspaceData();
+              await loadRecoveryTree();
             }}
           />
 
