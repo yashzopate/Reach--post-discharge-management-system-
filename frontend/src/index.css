@@ -1,0 +1,40 @@
+@import "tailwindcss";
+
+/*
+ * SurakshaPost-inspired Teal & White Healthcare Design Tokens
+ * Accessible contrast pairs for clinical triage & mobile patient care.
+ */
+:root {
+  --pc-teal-900: #0a3d3b;
+  --pc-teal-800: #0d4f4c;
+  --pc-teal-700: #0f6661;
+  --pc-teal-600: #147d76;
+  --pc-teal-100: #e3f2f0;
+  --pc-teal-50: #f3f7f6;
+
+  --pc-risk-red-bg: #fef2f2;
+  --pc-risk-red-text: #991b1b;
+  --pc-risk-red-border: #fecaca;
+
+  --pc-risk-amber-bg: #fffbeb;
+  --pc-risk-amber-text: #92400e;
+  --pc-risk-amber-border: #fde68a;
+
+  --pc-risk-green-bg: #ecfdf5;
+  --pc-risk-green-text: #065f46;
+  --pc-risk-green-border: #a7f3d0;
+}
+
+@layer base {
+  body {
+    font-family: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+    background-color: var(--pc-teal-50);
+    color: #0f2a2a;
+  }
+
+  button,
+  a,
+  select {
+    min-height: 44px;
+  }
+}
