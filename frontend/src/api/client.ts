@@ -31,7 +31,9 @@ import type {
 } from "../types/api";
 
 async function requestJson<T>(url: string, init?: RequestInit): Promise<T> {
-  const response = await fetch(url, {
+  const apiBaseUrl = import.meta.env.VITE_API_BASE_URL?.replace(/\/+$/, "");
+  const requestUrl = apiBaseUrl ? `${apiBaseUrl}${url}` : url;
+  const response = await fetch(requestUrl, {
     headers: {
       "Content-Type": "application/json",
       ...(init?.headers ?? {}),
